@@ -14,7 +14,11 @@ import nacl
 from nacl.signing import VerifyKey
 from nacl.exceptions import BadSignatureError
 
-import web3
+# Optional Web3 for blockchain features
+try:
+    import web3
+except ImportError:
+    web3 = None
 
 from twisted.internet.defer import Deferred
 
@@ -25,7 +29,12 @@ from autobahn.util import hltype, hlid, hlval
 from autobahn.wamp.types import Accept, Deny, HelloDetails, Challenge, TransportDetails
 from autobahn.wamp.exception import ApplicationError
 from autobahn.wamp.message import identify_realm_name_category
-from autobahn.xbr import EIP712AuthorityCertificate, parse_certificate_chain
+# Optional XBR support
+try:
+    from autobahn.xbr import EIP712AuthorityCertificate, parse_certificate_chain
+except ImportError:
+    EIP712AuthorityCertificate = None
+    parse_certificate_chain = None
 
 from crossbar.router.auth.pending import PendingAuth
 from crossbar.interfaces import IRealmContainer, IPendingAuth
@@ -86,7 +95,10 @@ class PendingAuthCryptosign(PendingAuth):
                     if _realm_category == 'standalone':
                         _trustroot_fn = os.path.join(self._realm_container.config.extra.cbdir,
                                                      _trustroot['certificate'])  # noqa
-                        self._realms_to_trustroots[_realm] = EIP712AuthorityCertificate.load(_trustroot_fn)
+                        if EIP712AuthorityCertificate is not None:
+                            self._realms_to_trustroots[_realm] = EIP712AuthorityCertificate.load(_trustroot_fn)
+                        else:
+                            raise RuntimeError("XBR support not available - cannot load EIP712 authority certificate")
                     elif _realm_category in ['eth', 'ens', 'reverse_ens']:
                         assert False, 'FIXME-' * 10
                     else:
@@ -161,7 +173,10 @@ class PendingAuthCryptosign(PendingAuth):
                 if not isinstance(cc, dict):
                     return Deny(
                         message='invalid type {} for certificate {} in client certificates'.format(type(cc), cc_i))
-            client_certificates = parse_certificate_chain(client_certificates)
+            if parse_certificate_chain is not None:
+                client_certificates = parse_certificate_chain(client_certificates)
+            else:
+                raise RuntimeError("XBR support not available - cannot parse certificate chain")
             self.log.info('{func} using {cnt_cc} client certificates from client HELLO:\n{client_certificates}',
                           cnt_cc=hlval(len(client_certificates), color='green'),
                           client_certificates=client_certificates,

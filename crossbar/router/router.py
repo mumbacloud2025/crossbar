@@ -16,7 +16,11 @@ from autobahn.util import hltype, hlid, hlval
 from autobahn.wamp import message
 from autobahn.wamp.exception import ProtocolError, InvalidPayload
 from autobahn.wamp.interfaces import ISession
-from autobahn.xbr import FbsObject
+# Optional XBR support
+try:
+    from autobahn.xbr import FbsObject
+except ImportError:
+    FbsObject = None
 
 from crossbar.router import RouterOptions
 from crossbar.router.broker import Broker
@@ -555,7 +559,7 @@ class Router(object):
             'call_error',
         ]
 
-        if self._inventory:
+        if self._inventory and FbsObject is not None:
             if validate:
                 if payload_type in validate:
                     # type against which we validate the application payload args/kwargs
@@ -573,7 +577,7 @@ class Router(object):
                         cb_level="trace")
 
                     try:
-                        vt: FbsObject = self._inventory.repo.validate(validation_type, args, kwargs)
+                        vt = self._inventory.repo.validate(validation_type, args, kwargs)
                     except InvalidPayload as e:
                         self.log.warn('{func} {msg}',
                                       func=hltype(self.validate),

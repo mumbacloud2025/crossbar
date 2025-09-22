@@ -16,7 +16,11 @@ from http import cookies as http_cookies
 
 import numpy as np
 
-import zlmdb
+# Optional XBR/database support
+try:
+    import zlmdb
+except ImportError:
+    zlmdb = None
 
 import txaio
 
@@ -29,7 +33,11 @@ from autobahn.util import hltype, hlval, hlid
 from autobahn.wamp.interfaces import ISession
 # from crossbar.router.protocol import WampWebSocketServerProtocol
 
-from cfxdb import cookiestore
+# Optional XBR/database support
+try:
+    from cfxdb import cookiestore
+except ImportError:
+    cookiestore = None
 
 __all__ = (
     'CookieStore',
@@ -462,6 +470,9 @@ class CookieStoreDatabaseBacked(CookieStore):
 
         sync = config['store'].get('sync', True)
         assert isinstance(sync, bool), "sync must be a bool, was {}".format(type(sync))
+
+        if zlmdb is None or cookiestore is None:
+            raise RuntimeError("Database-backed cookie store requires zlmdb and cfxdb (XBR support), but they are not available")
 
         if config['store'].get('purge_on_startup', False):
             zlmdb.Database.scratch(dbpath)

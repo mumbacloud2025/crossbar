@@ -19,7 +19,11 @@ from typing import Union, Dict, List, Any, Optional, Tuple
 from autobahn.wamp.interfaces import ISession
 from autobahn.wamp.types import Accept, Deny, HelloDetails, Challenge, CloseDetails, SessionDetails, ComponentConfig
 from autobahn.wamp.message import Publish
-from autobahn.xbr._schema import FbsRepository
+# Optional XBR support
+try:
+    from autobahn.xbr._schema import FbsRepository
+except ImportError:
+    FbsRepository = None
 
 from crossbar.router.observation import UriObservationMap
 

@@ -19,7 +19,12 @@ from txaio import use_twisted  # noqa
 from txaio import make_logger
 
 from autobahn.util import hltype
-from autobahn.xbr import FbsRepository, FbsSchema
+# Optional XBR support
+try:
+    from autobahn.xbr import FbsRepository, FbsSchema
+except ImportError:
+    FbsRepository = None
+    FbsSchema = None
 
 from crossbar.common.checkconfig import check_dict_args
 from crossbar.interfaces import IInventory

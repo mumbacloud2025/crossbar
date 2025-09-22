@@ -80,7 +80,11 @@ class RouterRealm(object):
         assert category is None or category in RouterRealm.VALID_CATEGORIES
 
         # import here to dissolve circular dependency
-        from crossbar.worker.rlink import RLinkManager
+        try:
+            from crossbar.worker.rlink import RLinkManager
+        except ImportError:
+            # RLink functionality not available (edge features require XBR)
+            RLinkManager = None
 
         self.controller = controller
         self.id = id
@@ -94,7 +98,10 @@ class RouterRealm(object):
         self.session = session
 
         # router-realm links ("router-to-router connections")
-        self.rlink_manager = RLinkManager(self, controller)
+        if RLinkManager is not None:
+            self.rlink_manager = RLinkManager(self, controller)
+        else:
+            self.rlink_manager = None
 
         self.created = datetime.utcnow()
 

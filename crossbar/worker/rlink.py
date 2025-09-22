@@ -871,7 +871,11 @@ class RLinkManager(object):
         :param controller: The router controller this rlink is running under.
         """
         # import here to resolve import dependency issues
-        from crossbar.edge.worker.router import ExtRouterRealm
+        try:
+            from crossbar.edge.worker.router import ExtRouterRealm
+        except ImportError:
+            # Edge features not available
+            ExtRouterRealm = None
         from crossbar.worker.router import RouterController
 
         self._realm: ExtRouterRealm = realm

@@ -12,27 +12,33 @@ import sys
 
 import psutil
 
-# monkey patch eth_abi for master branch (which we need for python 3.11)
-# https://github.com/ethereum/eth-abi/blob/master/docs/release_notes.rst#breaking-changes
-# https://github.com/ethereum/eth-abi/pull/161
-# ImportError: cannot import name 'encode_single' from 'eth_abi' (/home/oberstet/cpy311_2/lib/python3.11/site-packages/eth_abi/__init__.py)
-import eth_abi
-if not hasattr(eth_abi, 'encode_abi') and hasattr(eth_abi, 'encode'):
-    eth_abi.encode_abi = eth_abi.encode
-if not hasattr(eth_abi, 'encode_single') and hasattr(eth_abi, 'encode'):
-    eth_abi.encode_single = eth_abi.encode
+# Optional blockchain/XBR support - monkey patches only if packages are available
+try:
+    import eth_abi
+    # monkey patch eth_abi for master branch (which we need for python 3.11)
+    if not hasattr(eth_abi, 'encode_abi') and hasattr(eth_abi, 'encode'):
+        eth_abi.encode_abi = eth_abi.encode
+    if not hasattr(eth_abi, 'encode_single') and hasattr(eth_abi, 'encode'):
+        eth_abi.encode_single = eth_abi.encode
+except ImportError:
+    pass
 
-import eth_typing
-if not hasattr(eth_typing, 'ChainID') and hasattr(eth_typing, 'ChainId'):
-    eth_typing.ChainID = eth_typing.ChainId
+try:
+    import eth_typing
+    if not hasattr(eth_typing, 'ChainID') and hasattr(eth_typing, 'ChainId'):
+        eth_typing.ChainID = eth_typing.ChainId
+except ImportError:
+    pass
 
-# monkey patch web3 for master branch / upcoming v6 (which we need for python 3.11)
-# AttributeError: type object 'Web3' has no attribute 'toChecksumAddress'. Did you mean: 'to_checksum_address'?
-import web3
-if not hasattr(web3.Web3, 'toChecksumAddress') and hasattr(web3.Web3, 'to_checksum_address'):
-    web3.Web3.toChecksumAddress = lambda x: web3.Web3.to_checksum_address(x)
-if not hasattr(web3.Web3, 'isConnected') and hasattr(web3.Web3, 'is_connected'):
-    web3.Web3.isConnected = web3.Web3.is_connected
+try:
+    import web3
+    # monkey patch web3 for master branch / upcoming v6 (which we need for python 3.11)
+    if not hasattr(web3.Web3, 'toChecksumAddress') and hasattr(web3.Web3, 'to_checksum_address'):
+        web3.Web3.toChecksumAddress = lambda x: web3.Web3.to_checksum_address(x)
+    if not hasattr(web3.Web3, 'isConnected') and hasattr(web3.Web3, 'is_connected'):
+        web3.Web3.isConnected = web3.Web3.is_connected
+except ImportError:
+    pass
 
 from crossbar._util import hl
 from crossbar._version import __version__, __build__
@@ -43,58 +49,60 @@ import warnings
 # "pkg_resources.DistributionNotFound: The 'humanize' distribution was not found and is required by the application"
 import humanize  # noqa
 
-# monkey patch, see:
-# https://github.com/ethereum/web3.py/issues/1201
-# https://github.com/ethereum/eth-abi/pull/88
-from eth_abi import abi
+# Optional eth_abi monkey patch - only if blockchain support is available
+try:
+    from eth_abi import abi
 
-if not hasattr(abi, 'collapse_type'):
+    if not hasattr(abi, 'collapse_type'):
 
-    def collapse_type(base, sub, arrlist):
-        return base + sub + ''.join(map(repr, arrlist))
+        def collapse_type(base, sub, arrlist):
+            return base + sub + ''.join(map(repr, arrlist))
 
-    abi.collapse_type = collapse_type
+        abi.collapse_type = collapse_type
 
-if not hasattr(abi, 'process_type'):
-    from eth_abi.grammar import (
-        TupleType,
-        normalize,
-        parse,
-    )
+    if not hasattr(abi, 'process_type'):
+        from eth_abi.grammar import (
+            TupleType,
+            normalize,
+            parse,
+        )
 
-    def process_type(type_str):
-        normalized_type_str = normalize(type_str)
-        abi_type = parse(normalized_type_str)
+        def process_type(type_str):
+            normalized_type_str = normalize(type_str)
+            abi_type = parse(normalized_type_str)
 
-        type_str_repr = repr(type_str)
-        if type_str != normalized_type_str:
-            type_str_repr = '{} (normalized to {})'.format(
-                type_str_repr,
-                repr(normalized_type_str),
-            )
+            type_str_repr = repr(type_str)
+            if type_str != normalized_type_str:
+                type_str_repr = '{} (normalized to {})'.format(
+                    type_str_repr,
+                    repr(normalized_type_str),
+                )
 
-        if isinstance(abi_type, TupleType):
-            raise ValueError("Cannot process type {}: tuple types not supported".format(type_str_repr, ))
+            if isinstance(abi_type, TupleType):
+                raise ValueError("Cannot process type {}: tuple types not supported".format(type_str_repr, ))
 
-        abi_type.validate()
+            abi_type.validate()
 
-        sub = abi_type.sub
-        if isinstance(sub, tuple):
-            sub = 'x'.join(map(str, sub))
-        elif isinstance(sub, int):
-            sub = str(sub)
-        else:
-            sub = ''
+            sub = abi_type.sub
+            if isinstance(sub, tuple):
+                sub = 'x'.join(map(str, sub))
+            elif isinstance(sub, int):
+                sub = str(sub)
+            else:
+                sub = ''
 
-        arrlist = abi_type.arrlist
-        if isinstance(arrlist, tuple):
-            arrlist = list(map(list, arrlist))
-        else:
-            arrlist = []
+            arrlist = abi_type.arrlist
+            if isinstance(arrlist, tuple):
+                arrlist = list(map(list, arrlist))
+            else:
+                arrlist = []
 
-        return abi_type.base, sub, arrlist
+            return abi_type.base, sub, arrlist
 
-    abi.process_type = process_type
+        abi.process_type = process_type
+except ImportError:
+    # eth_abi not available - blockchain/XBR features disabled
+    pass
 
 # https://stackoverflow.com/a/40846742/884770
 # https://github.com/numpy/numpy/pull/432/commits/170ed4e33d6196d724dc18ddcd42311c291b4587?diff=split
@@ -234,12 +242,12 @@ def run():
 
     # redirect a plain "crossbar legal" to "crossbar master legal"
     if command == 'legal':
-        command = 'master'
+        command = 'standalone'
         args = ['legal']
 
     # redirect a plain "crossbar version" to "crossbar master version"
     if command == 'version':
-        command = 'master'
+        command = 'standalone'
         args = ['version']
 
     # shell command (using asyncio)

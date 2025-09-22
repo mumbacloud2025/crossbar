@@ -14,7 +14,11 @@ from txaio import make_logger
 
 from autobahn.wamp.exception import ApplicationError
 from autobahn.wamp.types import CallOptions, ComponentConfig
-from autobahn.xbr._secmod import SecurityModuleMemory
+# Optional XBR support - falls back to None if not available
+try:
+    from autobahn.xbr._secmod import SecurityModuleMemory
+except ImportError:
+    SecurityModuleMemory = None
 
 from crossbar._util import hltype, hlid, hluserid, hl
 
@@ -169,7 +173,11 @@ class Node(object):
         """
         assert self._node_secmod is None
         was_new, _ = _maybe_generate_node_key(cbdir, privfile=privfile, pubfile=pubfile)
-        self._node_secmod = SecurityModuleMemory.from_keyfile(os.path.join(cbdir, privfile))
+        if SecurityModuleMemory is not None:
+            self._node_secmod = SecurityModuleMemory.from_keyfile(os.path.join(cbdir, privfile))
+        else:
+            # XBR not available - node will work without security module
+            self._node_secmod = None
         return was_new
 
     def load_config(self, configfile=None, default=None):
@@ -369,10 +377,13 @@ class Node(object):
                       method=hltype(Node.start))
 
         # open and unlock node security module
-        if not self._node_secmod.is_open:
-            yield self._node_secmod.open()
-        if self._node_secmod.is_locked:
-            yield self._node_secmod.unlock()
+        if self._node_secmod is not None:
+            if not self._node_secmod.is_open:
+                yield self._node_secmod.open()
+            if self._node_secmod.is_locked:
+                yield self._node_secmod.unlock()
+        else:
+            self.log.info('XBR security module not available - continuing without node security module')
 
         # a configuration must have been loaded before
         if not self._config:

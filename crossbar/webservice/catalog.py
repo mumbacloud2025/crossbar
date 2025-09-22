@@ -27,7 +27,11 @@ from txaio import make_logger, time_ns
 from twisted.web import resource
 
 from autobahn.wamp.serializer import JsonObjectSerializer
-from autobahn.xbr import FbsRepository
+# Optional XBR support
+try:
+    from autobahn.xbr import FbsRepository
+except ImportError:
+    FbsRepository = None
 
 from crossbar.webservice.base import RootResource, RouterWebService
 from crossbar.common.checkconfig import InvalidConfigException, check_dict_args
@@ -94,8 +98,11 @@ class CatalogResource(resource.Resource):
         self._map_adapter: MapAdapter = adapter_map.bind('localhost', '/')
 
         # FIXME
-        self._repo: FbsRepository = FbsRepository('FIXME')
-        self._repo.load(self._config['filename'])
+        if FbsRepository is not None:
+            self._repo: FbsRepository = FbsRepository('FIXME')
+            self._repo.load(self._config['filename'])
+        else:
+            self._repo = None
 
     def render(self, request):
 

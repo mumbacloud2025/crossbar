@@ -9,7 +9,11 @@ import txaio
 
 txaio.use_twisted()  # noqa
 
-from autobahn import xbr
+# Optional XBR support
+try:
+    from autobahn import xbr
+except ImportError:
+    xbr = None
 from crossbar._version import __version__, __build__
 from crossbar.edge.personality import Personality
 

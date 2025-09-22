@@ -18,8 +18,13 @@ import pyqrcode
 from nacl import signing
 from nacl import encoding
 
-from eth_keys import KeyAPI
-from eth_keys.backends import NativeECCBackend
+# Optional Ethereum key support for XBR
+try:
+    from eth_keys import KeyAPI
+    from eth_keys.backends import NativeECCBackend
+except ImportError:
+    KeyAPI = None
+    NativeECCBackend = None
 
 import txaio
 from autobahn.util import utcnow
@@ -198,6 +203,8 @@ def _maybe_generate_node_key(cbdir, privfile='key.priv', pubfile='key.pub'):
         eth_pubadr = None
         eth_privkey_seed_hex = priv_tags.get('private-key-eth', None)
         if eth_privkey_seed_hex:
+            if KeyAPI is None or NativeECCBackend is None:
+                raise Exception("Ethereum key support not available (XBR dependencies missing)")
             eth_privkey_seed = binascii.a2b_hex(eth_privkey_seed_hex)
             eth_privkey = KeyAPI(NativeECCBackend).PrivateKey(eth_privkey_seed)
             eth_pubadr = eth_privkey.public_key.to_checksum_address()
@@ -218,7 +225,7 @@ def _maybe_generate_node_key(cbdir, privfile='key.priv', pubfile='key.pub'):
                     ("Inconsistent node public key file {} - public-key-ed25519 doesn't"
                      " correspond to private-key-ed25519 in private key file {}").format(pubkey_path, privkey_path))
 
-            if pub_tags.get('public-adr-eth', None) != eth_pubadr:
+            if eth_pubadr is not None and pub_tags.get('public-adr-eth', None) != eth_pubadr:
                 raise Exception(
                     ("Inconsistent node public key file {} - public-adr-eth doesn't"
                      " correspond to private-key-eth in private key file {}").format(pubkey_path, privkey_path))
@@ -235,8 +242,9 @@ def _maybe_generate_node_key(cbdir, privfile='key.priv', pubfile='key.pub'):
                 ('node-authid', priv_tags.get('node-authid', None)),
                 ('node-cluster-ip', priv_tags.get('node-cluster-ip', None)),
                 ('public-key-ed25519', pubkey_hex),
-                ('public-adr-eth', eth_pubadr),
             ])
+            if eth_pubadr is not None:
+                pub_tags['public-adr-eth'] = eth_pubadr
             msg = 'Crossbar.io node public key\n\n'
             _write_node_key(pubkey_path, pub_tags, msg)
 
@@ -256,8 +264,11 @@ def _maybe_generate_node_key(cbdir, privfile='key.priv', pubfile='key.pub'):
         # Node Ethereum key
         eth_privkey_seed = os.urandom(32)
         eth_privkey_seed_hex = binascii.b2a_hex(eth_privkey_seed).decode()
-        eth_privkey = KeyAPI(NativeECCBackend).PrivateKey(eth_privkey_seed)
-        eth_pubadr = eth_privkey.public_key.to_checksum_address()
+        if KeyAPI is not None and NativeECCBackend is not None:
+            eth_privkey = KeyAPI(NativeECCBackend).PrivateKey(eth_privkey_seed)
+            eth_pubadr = eth_privkey.public_key.to_checksum_address()
+        else:
+            eth_pubadr = None
 
         if 'CROSSBAR_NODE_ID' in os.environ and os.environ['CROSSBAR_NODE_ID'].strip() != '':
             node_authid = os.environ['CROSSBAR_NODE_ID']
@@ -284,14 +295,16 @@ def _maybe_generate_node_key(cbdir, privfile='key.priv', pubfile='key.pub'):
             ('node-authid', node_authid),
             ('node-cluster-ip', node_cluster_ip),
             ('public-key-ed25519', pubkey_hex),
-            ('public-adr-eth', eth_pubadr),
         ])
+        if eth_pubadr is not None:
+            tags['public-adr-eth'] = eth_pubadr
         msg = 'Crossbar.io node public key\n\n'
         _write_node_key(pubkey_path, tags, msg)
 
         # now, add the private key and write the private file
         tags['private-key-ed25519'] = privkey_hex
-        tags['private-key-eth'] = eth_privkey_seed_hex
+        if eth_pubadr is not None:
+            tags['private-key-eth'] = eth_privkey_seed_hex
         msg = 'Crossbar.io node private key - KEEP THIS SAFE!\n\n'
         _write_node_key(privkey_path, tags, msg)
 
